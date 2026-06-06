@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Minimal Wordle</title>
+    <link rel="icon" type="image/x-icon" href="../assets/favicon.png" />
+    <style>
+        /* --- Deep Dark & Clean Neon-Matte Design --- */
+        :root {
+            --bg-color: #121212;       
+            --tile-bg: #1a1a1a;        
+            --text-color: #f5f5f7;     
+            --border-color: #333333;   
+            
+            --correct-color: #4CAF50;  
+            --present-color: #FFC107;  
+            --absent-color: #3a3a3c;   
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* --- Responsive Toggle Switch (Top Right) --- */
+        .toggle-wrapper {
+            position: fixed;
+            top: 24px;
+            right: 24px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            z-index: 1000;
+            font-size: 0.85rem;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            color: #8e8e93;
+        }
+
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 44px;
+            height: 24px;
+        }
+
+        .switch input { opacity: 0; width: 0; height: 0; }
+
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-color: var(--border-color);
+            transition: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            border-radius: 24px;
+        }
+
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 18px;
+            width: 18px;
+            left: 3px;
+            bottom: 3px;
+            background-color: #8e8e93;
+            transition: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            border-radius: 50%;
+        }
+
+        input:checked + .slider { background-color: var(--correct-color); }
+        input:checked + .slider:before { transform: translateX(20px); background-color: #121212; }
+
+        header { margin-bottom: 2.5rem; text-align: center; }
+
+        h1 {
+            font-size: 2.2rem;
+            font-weight: 800;
+            letter-spacing: 4px;
+            text-transform: uppercase;
+            background: linear-gradient(45deg, #f5f5f7, #a1a1a6);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        /* --- Game Board Grid --- */
+        #board {
+            display: grid;
+            grid-template-rows: repeat(6, 1fr);
+            grid-row-gap: 8px;
+            margin-bottom: 2rem;
+        }
+
+        .row {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            grid-column-gap: 8px;
+        }
+
+        /* Shake Animation für ungültige Eingaben */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            50% { transform: translateX(5px); }
+            75% { transform: translateX(-5px); }
+        }
+        .shake { animation: shake 0.3s ease-in-out; }
+
+        .tile {
+            width: 58px;
+            height: 58px;
+            background-color: var(--tile-bg);
+            border: 2px solid var(--border-color);
+            border-radius: 10px;
+            display: inline-flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.8rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .tile[data-state="pop"] { transform: scale(1.05); border-color: #888888; }
+        .tile.correct { background-color: var(--correct-color); border-color: var(--correct-color); color: #ffffff; }
+        .tile.present { background-color: var(--present-color); border-color: var(--present-color); color: #121212; }
+        .tile.absent { background-color: var(--absent-color); border-color: var(--absent-color); color: #8e8e93; }
+
+        /* --- Toast Notification --- */
+        #message {
+            position: fixed;
+            top: 24px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-20px);
+            background-color: #f5f5f7;
+            color: #121212;
+            padding: 12px 24px;
+            border-radius: 24px;
+            font-weight: 700;
+            opacity: 0;
+            transition: all 0.3s ease;
+            pointer-events: none;
+            z-index: 100;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+        }
+        #message.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+        /* --- Stats Panel --- */
+        #stats-card {
+            position: absolute;
+            bottom: -300px; 
+            background-color: #1c1c1e;
+            border: 1px solid #2c2c2e;
+            padding: 24px;
+            border-radius: 24px 24px 0 0;
+            width: 100%;
+            max-width: 400px;
+            text-align: center;
+            box-shadow: 0 -10px 40px rgba(0,0,0,0.6);
+            transition: bottom 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.2);
+            z-index: 5;
+        }
+
+        #stats-card.open { bottom: 0; }
+        #stats-card h2 { font-size: 1.4rem; margin-bottom: 16px; letter-spacing: 0.5px; }
+        .stats-container { display: flex; justify-content: space-around; margin-bottom: 24px; }
+        .stat-box { display: flex; flex-direction: column; }
+        .stat-val { font-size: 1.8rem; font-weight: 800; color: var(--correct-color); }
+        .stat-lbl { font-size: 0.75rem; color: #8e8e93; text-transform: uppercase; margin-top: 4px; letter-spacing: 1px; }
+
+        .btn-reset {
+            background-color: var(--text-color);
+            color: var(--bg-color);
+            border: none;
+            padding: 14px 32px;
+            border-radius: 14px;
+            font-size: 1rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            width: 100%;
+        }
+
+        .btn-reset:hover { transform: scale(0.98); opacity: 0.9; }
+    </style>
+</head>
+<body>
+
+    <div class="toggle-wrapper">
+        SFX
+        <label class="switch">
+            <input type="checkbox" id="sfxToggle" checked>
+            <span class="slider"></span>
+        </label>
+    </div>
+
+    <header>
+        <h1>Wordle</h1>
+    </header>
+
+    <div id="board"></div>
+    <div id="message"></div>
+
+    <div id="stats-card">
+        <h2 id="statsTitle">Ergebnis</h2>
+        <div class="stats-container">
+            <div class="stat-box">
+                <span class="stat-val" id="statAttempts">-</span>
+                <span class="stat-lbl">Versuche</span>
+            </div>
+            <div class="stat-box">
+                <span class="stat-val" id="statTime">-</span>
+                <span class="stat-lbl">Zeit (s)</span>
+            </div>
+        </div>
+        <!-- this als Parameter übergeben, um den Fokus nach dem Klick zu entfernen -->
+        <button class="btn-reset" onclick="resetGame(this)">Erneut spielen</button>
+    </div>
+
+    <script>
+        // --- Angepasste Audio-Dateien ---
+        const sfx = {
+            type: new Audio("https://raw.githubusercontent.com/wesbos/JavaScript30/master/01%20-%20JavaScript%20Drum%20Kit/sounds/tink.wav"),
+            // Delete ist nun ein sehr subtiles "Hi-Hat" anstatt einer lauten Trommel
+            delete: new Audio("https://raw.githubusercontent.com/wesbos/JavaScript30/master/01%20-%20JavaScript%20Drum%20Kit/sounds/hihat.wav"),
+            success: new Audio("https://raw.githubusercontent.com/wesbos/JavaScript30/master/01%20-%20JavaScript%20Drum%20Kit/sounds/ride.wav"),
+            error: new Audio("https://raw.githubusercontent.com/wesbos/JavaScript30/master/01%20-%20JavaScript%20Drum%20Kit/sounds/boom.wav")
+        };
+
+        sfx.type.volume = 0.2;
+        sfx.delete.volume = 0.1; // Extra leise für angenehmes Löschen
+        sfx.success.volume = 0.4;
+        sfx.error.volume = 0.4;
+
+        const sfxToggle = document.getElementById("sfxToggle");
+
+        // --- Wörter DB ---
+        const WORDS = [
+        "apfel","banal","beere","berge","biene","blatt","blitz","boden","brand","brief",
+        "dampf","danke","daten","decke","diele","dinge","dosen","draht","dreck","druck",
+        "eiche","eimer","eisen","engel","erden","essen","faden","farbe","feder","feuer",
+        "fisch","flach","flink","flora","fokus","frage","freud","frost","frust","funke",
+        "gabel","garten","geist","genau","gerne","glanz","globe","glück","groll","grund",
+        "hafen","hallo","hauch","hebel","herde","herz","hobby","hosen","hügel","humor",
+        "jagen","jeder","jetzt","joker","juror","kabel","kamin","kasse","kette","kiste",
+        "klang","kleid","knopf","kohle","kranz","kreis","krone","kunst","kurve","kugel",
+        "lampe","lauch","leben","licht","linie","löffel","logik","lunge","lärm","löwen",
+        "mauer","messer","meter","modell","modus","monat","motor","mühle","musik","mythen"
+        ];
+
+        let targetWord = "";
+        
+        const MAX_ATTEMPTS = 6;
+        const WORD_LENGTH = 5;
+        
+        let currentRow, currentTile, guesses, gameOver, startTime, timerStarted;
+
+        const board = document.getElementById("board");
+        for (let i = 0; i < MAX_ATTEMPTS; i++) {
+            const row = document.createElement("div");
+            row.className = "row";
+            for (let j = 0; j < WORD_LENGTH; j++) {
+                const tile = document.createElement("div");
+                tile.className = "tile";
+                tile.id = `tile-${i}-${j}`;
+                row.appendChild(tile);
+            }
+            board.appendChild(row);
+        }
+
+        function initGame() {
+            targetWord = WORDS[Math.floor(Math.random() * WORDS.length)];
+            currentRow = 0;
+            currentTile = 0;
+            guesses = Array(MAX_ATTEMPTS).fill().map(() => Array(WORD_LENGTH).fill(""));
+            gameOver = false;
+            timerStarted = false;
+            startTime = 0;
+
+            for (let i = 0; i < MAX_ATTEMPTS; i++) {
+                for (let j = 0; j < WORD_LENGTH; j++) {
+                    const tile = document.getElementById(`tile-${i}-${j}`);
+                    tile.textContent = "";
+                    tile.className = "tile";
+                    tile.removeAttribute("data-state");
+                }
+            }
+            document.getElementById("stats-card").classList.remove("open");
+        }
+
+        function playSFX(audioTrack) {
+            if (sfxToggle.checked) {
+                audioTrack.currentTime = 0;
+                audioTrack.play().catch(() => {});
+            }
+        }
+
+        document.addEventListener("keydown", (e) => {
+            if (gameOver) return;
+
+            // FIX: Verhindert, dass Enter oder Backspace den Browser reloaden oder zurückspringen lassen!
+            if (e.key === "Enter" || e.key === "Backspace") {
+                e.preventDefault();
+            }
+
+            if (!timerStarted && /^[a-zA-Z]$/.test(e.key)) {
+                startTime = performance.now();
+                timerStarted = true;
+            }
+
+            if (e.key === "Enter") {
+                submitGuess();
+            } else if (e.key === "Backspace") {
+                deleteLetter();
+            } else if (/^[a-zA-Z]$/.test(e.key)) {
+                addLetter(e.key.toLowerCase());
+            }
+        });
+
+        function addLetter(letter) {
+            if (currentTile < WORD_LENGTH && currentRow < MAX_ATTEMPTS) {
+                playSFX(sfx.type);
+                guesses[currentRow][currentTile] = letter;
+                const tile = document.getElementById(`tile-${currentRow}-${currentTile}`);
+                tile.textContent = letter;
+                tile.setAttribute("data-state", "pop");
+                currentTile++;
+            }
+        }
+
+        function deleteLetter() {
+            if (currentTile > 0) {
+                playSFX(sfx.delete);
+                currentTile--;
+                guesses[currentRow][currentTile] = "";
+                const tile = document.getElementById(`tile-${currentRow}-${currentTile}`);
+                tile.textContent = "";
+                tile.removeAttribute("data-state");
+            }
+        }
+
+        function submitGuess() {
+            if (currentTile !== WORD_LENGTH) {
+                playSFX(sfx.error);
+                showMessage("Nicht genug Buchstaben");
+                
+                // Schüttel-Animation bei falscher Länge
+                const rowEl = board.children[currentRow];
+                rowEl.classList.add("shake");
+                setTimeout(() => rowEl.classList.remove("shake"), 300);
+                
+                return;
+            }
+
+            const guess = guesses[currentRow].join("");
+            
+            for (let i = 0; i < WORD_LENGTH; i++) {
+                const tile = document.getElementById(`tile-${currentRow}-${i}`);
+                const letter = guess[i];
+                
+                setTimeout(() => {
+                    if (targetWord[i] === letter) {
+                        tile.classList.add("correct");
+                    } else if (targetWord.includes(letter)) {
+                        tile.classList.add("present");
+                    } else {
+                        tile.classList.add("absent");
+                    }
+                }, i * 120); 
+            }
+
+            if (guess === targetWord) {
+                setTimeout(() => playSFX(sfx.success), 400);
+                endGame(true);
+                return;
+            }
+
+            if (currentRow === MAX_ATTEMPTS - 1) {
+                setTimeout(() => playSFX(sfx.error), 400);
+                endGame(false);
+                return;
+            }
+
+            // Sicherer Wechsel zur nächsten Zeile
+            currentRow++;
+            currentTile = 0;
+        }
+
+        function endGame(isWin) {
+            gameOver = true;
+            const endTime = performance.now();
+            const totalTime = ((endTime - startTime) / 1000).toFixed(1);
+            const totalAttempts = currentRow + 1;
+
+            setTimeout(() => {
+                document.getElementById("statsTitle").textContent = isWin ? "GG! Gewonnen 🎉" : `Schade! Wort: ${targetWord.toUpperCase()} 💀`;
+                document.getElementById("statAttempts").textContent = `${totalAttempts}/${MAX_ATTEMPTS}`;
+                document.getElementById("statTime").textContent = totalTime;
+                document.getElementById("statAttempts").style.color = isWin ? "var(--correct-color)" : "#ff4444";
+                document.getElementById("stats-card").classList.add("open");
+            }, 800);
+        }
+
+        function showMessage(text) {
+            const msgBox = document.getElementById("message");
+            msgBox.textContent = text;
+            msgBox.classList.add("show");
+            setTimeout(() => msgBox.classList.remove("show"), 2000);
+        }
+
+        function resetGame(btnElement) {
+            // Un-Focus den Button, damit Enter nicht sofort wieder das Spiel resettet
+            if (btnElement) btnElement.blur();
+            initGame();
+        }
+
+        initGame();
+    </script>
+</body>
+</html>
